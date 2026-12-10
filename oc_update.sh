@@ -3,9 +3,9 @@ set -u
 
 # OpenClash 备用升级脚本（适用于 OpenWrt / ASH）
 # 交互菜单用法：
-#   sh openclash_update.sh
+#   sh oc_update.sh
 # 命令行用法：
-#   sh openclash_update.sh plugin | core | all | status
+#   sh oc_update.sh plugin | core | all | status
 
 LOCK_FILE="/var/lock/oc_manual_update.lock"
 LOCK_HELD=0
