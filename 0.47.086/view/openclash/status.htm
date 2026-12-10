@@ -1827,13 +1827,6 @@
             <div class="oc">
                 <div class="main-cards-container">
                     <div class="announcement-card">
-                        <div id="announcement-banner" class="announcement-banner">
-                            <div class="megaphone-container"></div>
-                            <svg id="megaphone" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 256 256">
-                                <path d="M228.54,86.66l-176.06-54A16,16,0,0,0,32,48V192a16,16,0,0,0,16,16,16,16,0,0,0,4.52-.65L136,181.73V192a16,16,0,0,0,16,16h32a16,16,0,0,0,16-16v-29.9l28.54-8.75A16.09,16.09,0,0,0,240,138V102A16.09,16.09,0,0,0,228.54,86.66ZM136,165,48,192V48l88,27Zm48,27H152V176.82L184,167Zm40-54-.11,0L152,160.08V79.92l71.89,22,.11,0v36Z"></path>
-                            </svg>
-                            <div id="announcement-content" class="announcement-content"></div>
-                        </div>
                     </div>
                     <div class="main-card">
                         <!-- Row 1: Running Status -->
@@ -4466,9 +4459,6 @@
             check_core();
         }, 1000);
 
-        setTimeout(function() {
-            loadAnnouncement();
-        }, 2000);
     });
 
     XHR.poll(5, '<%=luci.dispatcher.build_url("admin", "services", "openclash", "status")%>', null, function(x, status) {
@@ -4649,25 +4639,6 @@
 
         return protocol + host + ":" + port;
     }
-
-    function loadAnnouncement() {
-        var userLang = navigator.language || navigator.userLanguage; 
-        var isChineseUser = userLang.indexOf('zh') === 0;
-
-        var tips = [
-            '<%:You can modify the profile on the profile page (for content that is not taken over)%>',
-            '<%:do not write configuration files? Try to create one click on the server page%>',
-            '<%:some website are abnormal? Try switching modes or using third-party rules%>',
-            '<%:using the fake IP mode can get a faster access experience%>',
-            '<%:the nameserver group must have at least one server set when using custom DNS%>',
-            '<%:after started, please wait patiently until the connection is normal%>',
-            '<%:if you don not use IPv6, please turn off the DHCP service of IPv6, otherwise the connection will be abnormal%>',
-            '<%:you can update the version in the settings page%>',
-            '<%:Note: It is not recommended to enable IPv6 and related services for routing. Most of the network connection problems reported so far are related to it%>',
-            '<%:Note: Turning on secure DNS in the browser will cause abnormal shunting, please be careful to turn it off%>',
-            '<%:Note: Some software will modify the device HOSTS, which will cause abnormal shunt, please pay attention to check%>',
-            '<%:Note: The default proxy routes local traffic, BT, PT download, etc., please use Redir-Host mode as much as possible and pay attention to traffic avoidance%>'
-        ];
 
         function calculateAnimationDuration(bannerWidth, contentWidth) {
             var screenWidth = window.innerWidth || document.documentElement.clientWidth || document.body.clientWidth;
