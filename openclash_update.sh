@@ -2,14 +2,13 @@
 set -u
 
 # OpenClash 备用升级脚本（适用于 OpenWrt / ASH）
-# 用法：
-#   sh oc_update.sh           # 更新插件（并尝试更新核心/规则，视本地脚本而定）
-#   sh oc_update.sh plugin    # 仅更新 OpenClash 插件
-#   sh oc_update.sh core      # 更新内核（mihomo / clash）
-#   sh oc_update.sh status    # 仅查看当前版本与可用更新脚本
+# 交互菜单用法：
+#   sh openclash_update.sh
+# 命令行用法：
+#   sh openclash_update.sh plugin | core | all | status
 
-ACTION="${1:-all}"
 LOCK_FILE="/var/lock/oc_manual_update.lock"
+LOCK_HELD=0
 
 log() {
     printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1"
@@ -29,14 +28,21 @@ require_cmd() {
 }
 
 cleanup() {
-    rm -rf "$LOCK_FILE"
+    if [ "$LOCK_HELD" -eq 1 ]; then
+        rm -rf "$LOCK_FILE"
+        LOCK_HELD=0
+    fi
 }
 
 acquire_lock() {
+    if [ "$LOCK_HELD" -eq 1 ]; then
+        return 0
+    fi
     if [ -d "$LOCK_FILE" ]; then
         die "已有升级任务在运行（锁目录: $LOCK_FILE），请稍后再试"
     fi
     mkdir -p "$LOCK_FILE" || die "无法创建锁目录: $LOCK_FILE"
+    LOCK_HELD=1
     trap cleanup EXIT INT TERM
 }
 
@@ -112,37 +118,91 @@ update_core() {
     fi
 }
 
+run_action() {
+    case "$1" in
+        status)
+            show_status
+            ;;
+        plugin)
+            acquire_lock
+            show_status
+            update_plugin
+            refresh_luci_cache
+            log "插件更新流程结束"
+            ;;
+        core)
+            acquire_lock
+            show_status
+            update_core
+            refresh_luci_cache
+            log "核心更新流程结束"
+            ;;
+        all)
+            acquire_lock
+            show_status
+            update_plugin
+            update_core
+            refresh_luci_cache
+            log "全部检查/更新步骤执行完毕"
+            ;;
+        *)
+            die "不支持的参数: $1（可用参数: all | plugin | core | status）"
+            ;;
+    esac
+}
+
+show_menu() {
+    printf '\n========================================\n'
+    printf '      OpenClash 备用升级菜单\n'
+    printf '========================================\n'
+    printf '  1) 执行插件升级（推荐先单跑 plugin）\n'
+    printf '  2) 按需升级内核（Meta）\n'
+    printf '  3) 一键执行全部升级项\n'
+    printf '  4) 查看当前环境与脚本状态\n'
+    printf '  0) 退出\n'
+    printf '========================================\n'
+}
+
+interactive_menu() {
+    if [ ! -t 0 ]; then
+        die "当前非交互终端，请传入参数: plugin | core | all | status"
+    fi
+
+    show_status
+    while true; do
+        show_menu
+        printf '请输入数字选择 [0-4]: '
+        IFS= read -r choice || exit 0
+        case "$choice" in
+            1)
+                run_action plugin
+                ;;
+            2)
+                run_action core
+                ;;
+            3)
+                run_action all
+                ;;
+            4)
+                run_action status
+                ;;
+            0)
+                log "已退出"
+                exit 0
+                ;;
+            *)
+                warn "无效输入: $choice，请输入 0 到 4 之间的数字"
+                ;;
+        esac
+    done
+}
+
 require_cmd date
 require_cmd mkdir
 require_cmd rm
 
-case "$ACTION" in
-    status)
-        show_status
-        ;;
-    plugin)
-        acquire_lock
-        show_status
-        update_plugin
-        refresh_luci_cache
-        log "插件更新流程结束"
-        ;;
-    core)
-        acquire_lock
-        show_status
-        update_core
-        refresh_luci_cache
-        log "核心更新流程结束"
-        ;;
-    all)
-        acquire_lock
-        show_status
-        update_plugin
-        update_core
-        refresh_luci_cache
-        log "全部检查/更新步骤执行完毕"
-        ;;
-    *)
-        die "不支持的参数: $ACTION（可用参数: all | plugin | core | status）"
-        ;;
-esac
+if [ "$#" -eq 0 ]; then
+    interactive_menu
+else
+    run_action "$1"
+fi
