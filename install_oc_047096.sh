@@ -1,12 +1,6 @@
 #!/bin/sh
 set -u
 
-# OpenClash v0.47.096 一键安装脚本
-# 用法：
-#   sh install_oc_047096.sh [模式] [选项]
-#   模式: auto | ipk-iptables | apk-iptables | ipk-nftables | apk-nftables
-#   选项: --force-downgrade（当已安装版本高于 v0.47.096 时允许降级）
-
 TAG="v0.47.096"
 TARGET_VER="0.47.096"
 API_URL="https://api.github.com/repos/vernesong/OpenClash/releases/tags/${TAG}"
@@ -64,7 +58,6 @@ get_installed_ver() {
     fi
 }
 
-# 版本号比较：返回 0 表示 v1 > v2，返回 1 表示 v1 <= v2
 ver_gt() {
     v1="$1"
     v2="$2"
@@ -169,66 +162,4 @@ download_and_install() {
 
     log "下载安装包: $download_url"
     curl -L --retry 2 "$download_url" -o "$pkg_path" || die "下载安装包失败"
-    [ -s "$pkg_path" ] \vert{}\vert{} die "下载的安装包为空: $pkg_path"
-
-    if [ "$pkg_mgr" = "opkg" ]; then
-        if [ "$downgrade_flag" -eq 1 ]; then
-            log "使用 opkg 强制降级安装 $pkg_path ..."
-            opkg install --force-downgrade "$pkg_path" || die "opkg 降级安装失败"
-        else
-            log "使用 opkg 安装 $pkg_path ..."
-            opkg install "$pkg_path" || die "opkg 安装失败"
-        fi
-    else
-        log "使用 apk 安装 $pkg_path ..."
-        apk add -q --force-overwrite --clean-protected --allow-untrusted "$pkg_path" || die "apk 安装失败"
-    fi
-
-    after_ver="$(get_installed_ver "$pkg_mgr")"
-    log "安装后实际版本: ${after_ver:-未知}"
-    if [ -n "$after_ver" ] && [ "$after_ver" != "$TARGET_VER" ]; then
-        warn "实际版本仍为 ${after_ver}，未切换到 ${TARGET_VER}"
-        return 1
-    fi
-
-    log "清理 LuCI 缓存..."
-    rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
-    log "OpenClash ${TAG} 安装完成"
-}
-
-trap cleanup_tmp EXIT INT TERM
-
-PKG_MGR="$(detect_pkg_mgr)"
-FW_MODE="$(detect_fw_mode)"
-
-case "$MODE" in
-    auto)
-        ;;
-    ipk-iptables)
-        PKG_MGR="opkg"
-        FW_MODE="iptables"
-        ;;
-    apk-iptables)
-        PKG_MGR="apk"
-        FW_MODE="iptables"
-        ;;
-    ipk-nftables)
-        PKG_MGR="opkg"
-        FW_MODE="nftables"
-        ;;
-    apk-nftables)
-        PKG_MGR="apk"
-        FW_MODE="nftables"
-        ;;
-    *)
-        die "不支持的参数: $MODE（可用: auto | ipk-iptables | apk-iptables | ipk-nftables | apk-nftables）"
-        ;;
-esac
-
-if [ "$PKG_MGR" = "apk" ]; then
-    EXT="apk"
-else
-    EXT="ipk"
-fi
-
-install_deps "$PKG_MGR
+    [ -s "$pkg_path" ] || die "下载的安装
