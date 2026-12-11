@@ -1,5 +1,6 @@
 1. 修改 Dropbear 端口配置
 在终端执行以下命令查看并修改当前 Dropbear 实例端口：
+# luci-mod-system.json 已移除WEB页面对SSH的管理
 
 Bash
 uci show dropbear
