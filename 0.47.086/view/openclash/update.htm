@@ -90,13 +90,10 @@
 <fieldset class="cbi-section">
 	<table width="100%">
 		<tr>
-			<td width="33.3%" align="center" id="restore">
+			<td width="50%" align="center" id="restore">
 				<%:Collecting data...%>
 			</td>
-			<td width="33.3%" align="center" id="remove_core">
-				<%:Collecting data...%>
-			</td>
-			<td width="33.3%" align="center" id="one_key_update_cdn">
+			<td width="50%" align="center" id="remove_core">
 				<%:Collecting data...%>
 			</td>
 		</tr>
@@ -113,7 +110,6 @@
 	var update_tip = document.getElementById('update_tip');
 	var ma_core_meta_up = document.getElementById('ma_core_meta_up');
 	var restore = document.getElementById('restore');
-	var one_key_update_cdn = document.getElementById('one_key_update_cdn');
 	var remove_core = document.getElementById('remove_core');
 	var release_branch = document.getElementById('RELEASE_BRANCH');
 	var smart_enable = document.getElementById('SMART_ENABLE');
@@ -225,61 +221,3 @@
 		var s = smart_enable.value;
 		XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "save_corever_branch")%>', {core_ver: v, release_branch: r, smart_enable: s}, function(x, status) {
 			if (x && x.status == 200) {
-				XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "coreupdate")%>', {core_type: type}, function(x, status) {
-					btn.value = '<%:Check And Update%>';
-					btn.disabled = false;
-					return false;
-				});
-			}
-		});
-	}
-
-	function ma_core_update(btn,type) {
-		var v = core_version.value;
-		var r = release_branch.value;
-		var s = smart_enable.value;
-		XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "save_corever_branch")%>', {core_ver: v, release_branch: r, smart_enable: s}, function(x, status) {
-			if (x && x.status == 200) {
-				btn.value = '<%:Download%>';
-				btn.disabled = false;
-				XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "update_ma")%>', status.corever, function(x, status) {
-					if ( x && x.status == 200 ) {
-						if ( status.corever != "0" ) {
-							if (type == "Meta") {
-								if (s == "1") {
-									url4='https://raw.githubusercontent.com/vernesong/OpenClash/core/'+r+'/smart/clash-'+status.corever+'.tar.gz';
-									window.location.href=url4;
-								} else {
-									url4='https://raw.githubusercontent.com/vernesong/OpenClash/core/'+r+'/meta/clash-'+status.corever+'.tar.gz';
-									window.location.href=url4;
-								}
-							}
-						} else {
-							alert('<%:No Compiled Version is Selected, Please Select on The Top and Try Again!%>')
-						}
-					}
-				});
-				return false;
-			}
-		});
-	}
-
-	function remove_all_core(btn) {
-		btn.value = '<%:Remove Core%>';
-		btn.disabled = true;
-		var r = confirm("<%:Are you sure want to remove all core files?%>")
-		if (r == true) {
-			XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "remove_all_core")%>', null, function(x, status) {
-				if ( x && x.status == 200 ) {
-					alert('<%:Remove succeeded!%>')
-				} else {
-					alert('<%:Remove failed!%>')
-				}
-			});
-		}
-		btn.disabled = false;
-		return false; 
-	}
-
-
-//]]></script>
