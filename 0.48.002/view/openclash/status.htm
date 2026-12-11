@@ -1812,6 +1812,38 @@
         font-size: 13px;
     }
 }
+.oc .config-file-empty-state {
+        padding: 30px 15px;
+        gap: 15px;
+    }
+
+    .oc .config-file-empty-message {
+        font-size: 13px;
+    }
+}
+
+.oc .config-selector {
+    position: relative !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+}
+
+.oc .config-selector select.config-select,
+.oc #config_file_select {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    display: block !important;
+    padding: 5px 30px 5px 12px !important;
+    box-sizing: border-box !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
 </style>
 </head>
 <%
@@ -3467,14 +3499,16 @@
         handleError: function(status) {
             if (this.retryCount >= this.maxRetries) {
                 this.retryCount = 0;
-                if (this.currentConfigFile && status && status.providers) {
-                    localStorage.setItem('sub_info_' + filename, JSON.stringify(status));
+                var safeStatus = status || {};
+                var filename = this.extractFilename(this.currentConfigFile);
+                if (filename && safeStatus.providers) {
+                    localStorage.setItem('sub_info_' + filename, JSON.stringify(safeStatus));
                 }
-                if (!status.providers || status.providers.length === 0) {
+                if (!safeStatus.providers || safeStatus.providers.length === 0) {
                     this.showNoInfo();
                 }
-                if (status.providers && status.providers.length > 0) {
-                    SubscriptionManager.displaySubscriptionInfo(status);
+                if (safeStatus.providers && safeStatus.providers.length > 0) {
+                    SubscriptionManager.displaySubscriptionInfo(safeStatus);
                 }
             } else {
                 this.retryCount++;
@@ -4463,6 +4497,7 @@
     XHR.poll(5, '<%=luci.dispatcher.build_url("admin", "services", "openclash", "status")%>', null, function(x, status) {
         if (x && x.status == 200) {
             var updates = [];
+            StateManager.current_status = status;
 
             if (!pluginToggleUserAction) {
                 updates.push({
@@ -4473,9 +4508,11 @@
                 updatePluginToggleState(status.clash);
             }
 
-			get_run_mode();
-            get_rule_mode();
-            get_oc_settings();
+            if (status.clash) {
+                get_run_mode();
+                get_rule_mode();
+                get_oc_settings();
+            }
 
             var webContent = status.clash ? '<input type="button" class="dashboard-btn" value="<%:Yacd%>" onclick="return ycad_dashboard(this)"/>' : '<input type="button" class="dashboard-btn" value="<%:Yacd%>" onclick="event.preventDefault(); event.stopPropagation(); return false;"/>';
             updates.push({element: DOMCache.web, content: webContent});
@@ -4518,8 +4555,6 @@
             if (!status.zashboard) {
                 DOMCache.webz.classList.add('hidden');
             }
-
-            StateManager.current_status = status;
 
             if (status.daip) {
                 var daipContent, dapoContent;
@@ -4724,10 +4759,9 @@
         StateManager.cachedXHRGet('<%=luci.dispatcher.build_url("admin", "services", "openclash", "announcement")%>', function(x, status) {
             var banner = document.getElementById('announcement-banner');
             var content = document.getElementById('announcement-content');
+            if (!banner || !content) return;
             var announcements = [];
             var isRandomTips = false;
-
-            if (!banner || !content) return;
 
             if (x && x.status == 200 && status.content) {
                 try {
@@ -5476,8 +5510,8 @@
                         alert(data.error);
                     }
                     copyToClipboard(data.pac_url, '<%:PAC file URL copied:%> ');
-                } else if (data.error) {
-                    errorinfos = {
+                } else if (data && data.error) {
+                    var errorinfos = {
                         'Proxy service not running': '<%:Proxy service not running%>',
                         'Unable to get proxy IP': '<%:Unable to get proxy IP%>',
                         'Failed to write PAC file': '<%:Failed to write PAC file%>'
@@ -5547,16 +5581,23 @@
             var selectedConfig = ConfigFileManager.getSelectedConfig();
 
             if (!currentConfig && selectedConfig) {
-                requestParams.config_file = configFileName;
+                requestParams.config_file = SubscriptionManager.extractFilename(selectedConfig) || selectedConfig;
             }
         }
 
         XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "action")%>', requestParams, function(x, status) {
             if (x && x.status == 200) {
-                setTimeout(function() {
-                    pluginToggleUserAction = false;
-                    updatePluginToggleState(StateManager.current_status.clash || false);
-                }, 2000);
+                var targetRunning = (action === 'start');
+                var checks = 0;
+                var checkTimer = setInterval(function() {
+                    checks++;
+                    var currentRunning = Boolean(StateManager.current_status && StateManager.current_status.clash);
+                    if (currentRunning === targetRunning || checks >= 5) {
+                        clearInterval(checkTimer);
+                        pluginToggleUserAction = false;
+                        updatePluginToggleState(currentRunning);
+                    }
+                }, 1000);
             } else {
                 toggleElement.checked = !isEnabled;
 
@@ -5613,12 +5654,12 @@
         XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "switch_config")%>', {
             config_file: currentConfig
         }, function(x, status) {
-            if (x && x.status == 200 && status.status === 'success') {
+            if (x && x.status == 200 && status && status.status === 'success') {
                 ConfigFileManager.refreshConfigList();
                 setTimeout(function() {
                     pluginToggleUserAction = false;
-                    updatePluginToggleState(StateManager.current_status.clash || false);
-                }, 2000);
+                    updatePluginToggleState(Boolean(StateManager.current_status && StateManager.current_status.clash));
+                }, 3000);
             } else {
                 alert('<%:Failed to switch config file:%> ' + (status.message || '<%:Unknown error%>'));
 
@@ -5654,16 +5695,12 @@
             filename: filename
         }, function(x, status) {
             if (x && x.status == 200) {
-                if (status.status === 'success') {
+                if (status && status.status === 'success') {
                     setTimeout(function() {
-
                         refreshSubscriptionInfo();
-
                         ConfigFileManager.refreshConfigList();
-
                         pluginToggleUserAction = false;
-
-                    }, 2000);
+                    }, 3000);
                 } else {
                     pluginToggleUserAction = false;
 
@@ -5709,15 +5746,21 @@
         var selectedConfig = ConfigFileManager.getSelectedConfig();
 
         if (!currentConfigValue && selectedConfig) {
-            requestParams.config_file = configFileName;
+            requestParams.config_file = SubscriptionManager.extractFilename(selectedConfig) || selectedConfig;
         }
 
         XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "action")%>', requestParams, function(x, status) {
             if (x && x.status == 200) {
-                setTimeout(function() {
-                    pluginToggleUserAction = false;
-                    updatePluginToggleState(StateManager.current_status.clash || false);
-                }, 2000);
+                var checks = 0;
+                var restartTimer = setInterval(function() {
+                    checks++;
+                    var isRunning = Boolean(StateManager.current_status && StateManager.current_status.clash);
+                    if (isRunning || checks >= 6) {
+                        clearInterval(restartTimer);
+                        pluginToggleUserAction = false;
+                        updatePluginToggleState(isRunning);
+                    }
+                }, 1000);
                 ConfigFileManager.refreshConfigList();
             } else {
                 if (toggleElement) {
