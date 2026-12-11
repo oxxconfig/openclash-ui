@@ -29,7 +29,7 @@ fi
 
 echo "[识别成功] 当前 OpenClash 版本: $TARGET_VER，开始同步对应精简文件..."
 
-FILES="
+REQUIRED_FILES="
 model/cbi/openclash/client.lua
 model/cbi/openclash/config.lua
 view/openclash/developer.htm
@@ -38,27 +38,44 @@ view/openclash/update.htm
 view/openclash/upload.htm
 "
 
-# 3. 逐个下载并校验非空后覆盖
-for rel_path in $FILES; do
+OPTIONAL_FILES="
+controller/openclash.lua
+"
+
+sync_file() {
+    rel_path="$1"
+    is_optional="$2"
     TARGET_FILE="$LUCI_DIR/$rel_path"
-    TMP_FILE="/tmp/$(basename "$rel_path").tmp"
+    TMP_FILE="/tmp/$(basename "$rel_path").$$.tmp"
 
-    mkdir -p "$(dirname "$TARGET_FILE")"
+    if curl -fsSL "$BASE_URL/$rel_path" -o "$TMP_FILE" && [ -s "$TMP_FILE" ]; then
+        mkdir -p "$(dirname "$TARGET_FILE")"
 
-    # 首次备份原文件为 .orig
-    if [ -f "$TARGET_FILE" ] && [ ! -f "$TARGET_FILE.orig" ]; then
-        cp "$TARGET_FILE" "$TARGET_FILE.orig"
-        echo "[备份] 已保存原文件: $rel_path.orig"
-    fi
+        # 首次备份原文件为 .orig
+        if [ -f "$TARGET_FILE" ] && [ ! -f "$TARGET_FILE.orig" ]; then
+            cp "$TARGET_FILE" "$TARGET_FILE.orig"
+            echo "[备份] 已保存原文件: $rel_path.orig"
+        fi
 
-    curl -fsSL "$BASE_URL/$rel_path" -o "$TMP_FILE"
-    if [ $? -eq 0 ] && [ -s "$TMP_FILE" ]; then
         mv "$TMP_FILE" "$TARGET_FILE"
         echo "[成功] 已更新 $rel_path"
     else
         rm -f "$TMP_FILE"
-        echo "[失败] 下载 $rel_path 失败，已跳过"
+        if [ "$is_optional" = "1" ]; then
+            echo "[跳过] 当前版本未包含可选文件 $rel_path，已跳过"
+        else
+            echo "[失败] 下载 $rel_path 失败，已跳过"
+        fi
     fi
+}
+
+# 3. 同步必选文件（6个）与可选文件（controller/openclash.lua）
+for rel_path in $REQUIRED_FILES; do
+    sync_file "$rel_path" "0"
+done
+
+for rel_path in $OPTIONAL_FILES; do
+    sync_file "$rel_path" "1"
 done
 
 # 4. 清理 LuCI 缓存
