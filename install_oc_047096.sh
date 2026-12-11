@@ -9,7 +9,7 @@ MODE="${1:-auto}"
 OPT2="${2:-}"
 FORCE_DOWNGRADE="${FORCE_DOWNGRADE:-0}"
 
-if [ "$OPT2" = "--force-downgrade" ] \vert{}\vert{} [ "$MODE" = "--force-downgrade" ]; then
+if [ "$OPT2" = "--force-downgrade" ] || [ "$MODE" = "--force-downgrade" ]; then
     FORCE_DOWNGRADE="1"
     [ "$MODE" = "--force-downgrade" ] && MODE="auto"
 fi
@@ -72,12 +72,12 @@ ver_gt() {
     b1="${1:-0}"; b2="${2:-0}"; b3="${3:-0}"
     IFS="$old_ifs"
 
-    a1="$(printf '%s' "$a1" \vert{} tr -cd '0-9')"; [ -z "$a1" ] && a1=0
-    a2="$(printf '%s' "$a2" \vert{} tr -cd '0-9')"; [ -z "$a2" ] && a2=0
-    a3="$(printf '%s' "$a3" \vert{} tr -cd '0-9')"; [ -z "$a3" ] && a3=0
-    b1="$(printf '%s' "$b1" \vert{} tr -cd '0-9')"; [ -z "$b1" ] && b1=0
-    b2="$(printf '%s' "$b2" \vert{} tr -cd '0-9')"; [ -z "$b2" ] && b2=0
-    b3="$(printf '%s' "$b3" \vert{} tr -cd '0-9')"; [ -z "$b3" ] && b3=0
+    a1="$(printf '%s' "$a1" | tr -cd '0-9')"; [ -z "$a1" ] && a1=0
+    a2="$(printf '%s' "$a2" | tr -cd '0-9')"; [ -z "$a2" ] && a2=0
+    a3="$(printf '%s' "$a3" | tr -cd '0-9')"; [ -z "$a3" ] && a3=0
+    b1="$(printf '%s' "$b1" | tr -cd '0-9')"; [ -z "$b1" ] && b1=0
+    b2="$(printf '%s' "$b2" | tr -cd '0-9')"; [ -z "$b2" ] && b2=0
+    b3="$(printf '%s' "$b3" | tr -cd '0-9')"; [ -z "$b3" ] && b3=0
 
     if [ "$a1" -ne "$b1" ]; then
         [ "$a1" -gt "$b1" ] && return 0 || return 1
@@ -151,10 +151,10 @@ download_and_install() {
     fi
 
     log "获取 OpenClash ${TAG} Release 信息..."
-    curl -sSL --retry 2 "$API_URL" -o "$META_FILE" \vert{}\vert{} die "获取 ${TAG} Release 信息失败"
-    [ -s "$META_FILE" ] \vert{}\vert{} die "Release 信息为空: $META_FILE"
+    curl -sSL --retry 2 "$API_URL" -o "$META_FILE" || die "获取 ${TAG} Release 信息失败"
+    [ -s "$META_FILE" ] || die "Release 信息为空: $META_FILE"
 
-    download_url="$(jsonfilter -i "$META_FILE" -e '@.assets[*].browser_download_url' 2>/dev/null \vert{} grep "\.${ext}\$" | head -n 1)"
+    download_url="$(jsonfilter -i "$META_FILE" -e '@.assets[*].browser_download_url' 2>/dev/null | grep "\.${ext}\$" | head -n 1)"
     if [ -z "$download_url" ]; then
         download_url="$(sed -n 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"\([^"]*'"\.${ext}"'\)".*/\1/p' "$META_FILE" | head -n 1)"
     fi
@@ -162,4 +162,67 @@ download_and_install() {
 
     log "下载安装包: $download_url"
     curl -L --retry 2 "$download_url" -o "$pkg_path" || die "下载安装包失败"
-    [ -s "$pkg_path" ] || die "下载的安装
+    [ -s "$pkg_path" ] || die "下载的安装包为空: $pkg_path"
+
+    if [ "$pkg_mgr" = "opkg" ]; then
+        if [ "$downgrade_flag" -eq 1 ]; then
+            log "使用 opkg 强制降级安装 $pkg_path ..."
+            opkg install --force-downgrade "$pkg_path" || die "opkg 降级安装失败"
+        else
+            log "使用 opkg 安装 $pkg_path ..."
+            opkg install "$pkg_path" || die "opkg 安装失败"
+        fi
+    else
+        log "使用 apk 安装 $pkg_path ..."
+        apk add -q --force-overwrite --clean-protected --allow-untrusted "$pkg_path" || die "apk 安装失败"
+    fi
+
+    after_ver="$(get_installed_ver "$pkg_mgr")"
+    log "安装后实际版本: ${after_ver:-未知}"
+    if [ -n "$after_ver" ] && [ "$after_ver" != "$TARGET_VER" ]; then
+        warn "实际版本仍为 ${after_ver}，未切换到 ${TARGET_VER}"
+        return 1
+    fi
+
+    log "清理 LuCI 缓存..."
+    rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
+    log "OpenClash ${TAG} 安装完成"
+}
+
+trap cleanup_tmp EXIT INT TERM
+
+PKG_MGR="$(detect_pkg_mgr)"
+FW_MODE="$(detect_fw_mode)"
+
+case "$MODE" in
+    auto)
+        ;;
+    ipk-iptables)
+        PKG_MGR="opkg"
+        FW_MODE="iptables"
+        ;;
+    apk-iptables)
+        PKG_MGR="apk"
+        FW_MODE="iptables"
+        ;;
+    ipk-nftables)
+        PKG_MGR="opkg"
+        FW_MODE="nftables"
+        ;;
+    apk-nftables)
+        PKG_MGR="apk"
+        FW_MODE="nftables"
+        ;;
+    *)
+        die "不支持的参数: $MODE（可用: auto | ipk-iptables | apk-iptables | ipk-nftables | apk-nftables）"
+        ;;
+esac
+
+if [ "$PKG_MGR" = "apk" ]; then
+    EXT="apk"
+else
+    EXT="ipk"
+fi
+
+install_deps "$PKG_MGR" "$FW_MODE"
+download_and_install "$PKG_MGR" "$EXT"
