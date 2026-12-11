@@ -1,14 +1,6 @@
 #!/bin/sh
 set -u
 
-# OpenClash v0.47.096 一键安装脚本
-# 用法：
-#   sh install_oc_047096.sh                     # 自动检测包管理器与防火墙模式并安装
-#   sh install_oc_047096.sh ipk-iptables        # 指定 iptables + ipk
-#   sh install_oc_047096.sh apk-iptables        # 指定 iptables + apk
-#   sh install_oc_047096.sh ipk-nftables        # 指定 nftables + ipk
-#   sh install_oc_047096.sh apk-nftables        # 指定 nftables + apk
-
 TAG="v0.47.096"
 API_URL="https://api.github.com/repos/vernesong/OpenClash/releases/tags/${TAG}"
 META_FILE="/tmp/openclash_${TAG}_release.json"
@@ -27,6 +19,10 @@ die() {
     exit 1
 }
 
+cleanup_tmp() {
+    rm -f "$META_FILE" "/tmp/openclash_${TAG}.ipk" "/tmp/openclash_${TAG}.apk"
+}
+
 detect_pkg_mgr() {
     if command -v apk >/dev/null 2>&1; then
         printf 'apk\n'
@@ -38,11 +34,7 @@ detect_pkg_mgr() {
 }
 
 detect_fw_mode() {
-    if command -v nft >/dev/null 2>&1 && ! command -v iptables >/dev/null 2>&1; then
-        printf 'nftables\n'
-    elif command -v iptables >/dev/null 2>&1; then
-        printf 'iptables\n'
-    elif command -v nft >/dev/null 2>&1; then
+    if command -v fw4 >/dev/null 2>&1 || command -v nft >/dev/null 2>&1; then
         printf 'nftables\n'
     else
         printf 'iptables\n'
@@ -57,17 +49,17 @@ install_deps() {
         log "更新 opkg 软件源并安装依赖 (${fw_mode})..."
         opkg update || die "opkg update 失败"
         if [ "$fw_mode" = "nftables" ]; then
-            opkg install bash dnsmasq-full curl ca-bundle ip-full ruby ruby-yaml kmod-tun kmod-inet-diag unzip kmod-nft-tproxy luci-compat luci luci-base || die "依赖安装失败"
+            opkg install bash dnsmasq-full curl ca-bundle ip-full ruby ruby-yaml kmod-tun kmod-inet-diag unzip kmod-nft-tproxy luci-compat || die "依赖安装失败"
         else
-            opkg install bash iptables dnsmasq-full curl ca-bundle ipset ip-full iptables-mod-tproxy iptables-mod-extra ruby ruby-yaml kmod-tun kmod-inet-diag unzip luci-compat luci luci-base || die "依赖安装失败"
+            opkg install bash iptables dnsmasq-full curl ca-bundle ipset ip-full iptables-mod-tproxy iptables-mod-extra ruby ruby-yaml kmod-tun kmod-inet-diag unzip luci-compat || die "依赖安装失败"
         fi
     else
         log "更新 apk 软件源并安装依赖 (${fw_mode})..."
         apk update || die "apk update 失败"
         if [ "$fw_mode" = "nftables" ]; then
-            apk add bash dnsmasq-full curl ca-bundle ip-full ruby ruby-yaml kmod-tun kmod-inet-diag unzip kmod-nft-tproxy luci-compat luci luci-base || die "依赖安装失败"
+            apk add bash dnsmasq-full curl ca-bundle ip-full ruby ruby-yaml kmod-tun kmod-inet-diag unzip kmod-nft-tproxy luci-compat || die "依赖安装失败"
         else
-            apk add bash iptables dnsmasq-full curl ca-bundle ipset ip-full iptables-mod-tproxy iptables-mod-extra ruby ruby-yaml kmod-tun kmod-inet-diag unzip luci-compat luci luci-base || die "依赖安装失败"
+            apk add bash iptables dnsmasq-full curl ca-bundle ipset ip-full iptables-mod-tproxy iptables-mod-extra ruby ruby-yaml kmod-tun kmod-inet-diag unzip luci-compat || die "依赖安装失败"
         fi
     fi
 }
@@ -77,8 +69,10 @@ download_and_install() {
     ext="$2"
     pkg_path="/tmp/openclash_${TAG}.${ext}"
 
+    trap cleanup_tmp EXIT INT TERM
+
     log "获取 OpenClash ${TAG} Release 信息..."
-    curl -L --retry 2 "$API_URL" -o "$META_FILE" || die "获取 ${TAG} Release 信息失败"
+    curl -sSL --retry 2 "$API_URL" -o "$META_FILE" || die "获取 ${TAG} Release 信息失败"
     [ -s "$META_FILE" ] || die "Release 信息为空: $META_FILE"
 
     download_url="$(jsonfilter -i "$META_FILE" -e '@.assets[*].browser_download_url' 2>/dev/null | grep "\.${ext}\$" | head -n 1)"
