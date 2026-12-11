@@ -71,17 +71,6 @@
 </fieldset>
 <fieldset class="cbi-section">
 	<table width="100%">
-		<tr><td width="100%" colspan="4">
-	    <p align="center">
-	  		<b><%:Client Update%></b>
-	  	</p>
-	  	</td></tr>
-		<tr><td width="25%"><%:Current Client%></td><td width="25%" align="left" id="OP_CV"><%:Collecting data...%></td><td width="25%"><%:Latest Client%></td><td width="25%" align="left" id="OP_LV"><%:Collecting data...%></td></tr>
-	  	<tr><td width="25%"><%:Update Client%></td><td width="25%" align="left" id="op_up"><%:Collecting data...%></td><td width="25%"><%:Download Latest Client%></td><td width="25%" align="left" id="ma_op_up"><%:Collecting data...%></td></tr>
-	</table>
-</fieldset>
-<fieldset class="cbi-section">
-	<table width="100%">
 	  <tr>
 	  	<td width="33%">
 	  	   <p align="center" id="restore">
@@ -151,13 +140,9 @@
 	var cpu_model = document.getElementById('CPU_MODEL');
 	var core_meta_cv = document.getElementById('CORE_META_CV');
 	var core_meta_lv = document.getElementById('CORE_META_LV');
-	var op_cv = document.getElementById('OP_CV');
-	var op_lv = document.getElementById('OP_LV');
 	var core_meta_up = document.getElementById('core_meta_up');
-	var op_up = document.getElementById('op_up');
 	var update_tip = document.getElementById('update_tip');
 	var ma_core_meta_up = document.getElementById('ma_core_meta_up');
-	var ma_op_up = document.getElementById('ma_op_up');
 	var restore = document.getElementById('restore');
 	var backup = document.getElementById('backup');
 	var backup_ex_core = document.getElementById('backup_ex_core');
@@ -170,9 +155,7 @@
 	var release_branch = document.getElementById('RELEASE_BRANCH');
 	var smart_enable = document.getElementById('SMART_ENABLE');
 	core_meta_up.innerHTML = '<input type="button" class="btn cbi-button cbi-button-reload" value="<%:Check And Update%>" onclick="return core_update(this,\'Meta\')"/>';
-	op_up.innerHTML = '<input type="button" class="btn cbi-button cbi-button-reload" value="<%:Check And Update%>" onclick="return op_update(this)"/>';
 	ma_core_meta_up.innerHTML = '<input type="button" class="btn cbi-button cbi-button-reload" value="<%:Download%>" onclick="return ma_core_update(this,\'Meta\')"/>';
-	ma_op_up.innerHTML = '<input type="button" class="btn cbi-button cbi-button-reload" value="<%:Download%>" onclick="return ma_op_update(this)"/>';
 	restore.innerHTML = '<input type="button" class="btn cbi-button cbi-button-reset" value="<%:Restore Default Config%>" onclick="return restore_config(this)"/>';
 	one_key_update_cdn.innerHTML = '<input type="button" class="btn cbi-button cbi-button-reset" value="<%:Check Update%>" onclick="return all_one_key_update_cdn(this)"/>';
 	remove_core.innerHTML = '<input type="button" class="btn cbi-button cbi-button-reset" value="<%:Remove Core%>" onclick="return remove_all_core(this)"/>';
@@ -242,41 +225,6 @@
             else {
                core_meta_lv.innerHTML = "<b style=color:red><%:Unknown%></b>";
             }
-            var oplv = status.oplv;
-            op_cv.innerHTML = status.opcv != "0" ? "<b style=color:green>"+status.opcv+"</b>" : "<b style=color:red><%:Unknown%></b>";
-            if (oplv != "" && oplv != "loading..." && status.opcv != "0") {
-                function compareVersions(v1, v2) {
-                    var ver1 = v1.replace(/^v/, '').split('.');
-                    var ver2 = v2.replace(/^v/, '').split('.');
-
-                    var maxLen = Math.max(ver1.length, ver2.length);
-                    while (ver1.length < maxLen) ver1.push('0');
-                    while (ver2.length < maxLen) ver2.push('0');
-
-                    for (var i = 0; i < maxLen; i++) {
-                        var num1 = parseInt(ver1[i], 10);
-                        var num2 = parseInt(ver2[i], 10);
-                        if (num1 > num2) return 1;
-                        if (num1 < num2) return -1;
-                    }
-                    return 0;
-                }
-
-                if (compareVersions(oplv, status.opcv) > 0) {
-                    op_lv.innerHTML = "<b style=color:green>"+oplv+" <%:<New>%></b>";
-                } else {
-                    op_lv.innerHTML = "<b style=color:green>"+oplv+"</b>";
-                }
-            }
-            else if (oplv != "" && oplv != "loading...") {
-                op_lv.innerHTML = "<b style=color:green>"+oplv+"</b>";
-            }
-            else if (oplv == "loading...") {
-                op_lv.innerHTML = "<b style=color:green><%:Getting Last Version...%></b>";
-            }
-            else {
-                op_lv.innerHTML = "<b style=color:red><%:Unknown%></b>";
-            }
         }
     }
 
@@ -345,22 +293,6 @@
 		});
     }
 
-	function op_update(btn)
-    {
-        var v = core_version.value;
-    	var r = release_branch.value;
-		var s = smart_enable.value;
-		XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "save_corever_branch")%>', {core_ver: v, release_branch: r, smart_enable: s}, function(x, status) {
-			if (x && x.status == 200) {
-				XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "opupdate")%>', null, function(x, status) {
-					btn.value    = '<%:Check And Update%>';
-					btn.disabled = false;
-					return false;
-				});
-			}
-		});
-    }
-
     function ma_core_update(btn,type)
     {
     	var v = core_version.value;
@@ -392,37 +324,6 @@
         return false;
     	}
       });
-    }
-
-    function ma_op_update(btn)
-    {
-        btn.value    = '<%:Download%>';
-        btn.disabled = false;
-        var v = core_version.value;
-		var r = release_branch.value;
-		var s = smart_enable.value;
-		XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "save_corever_branch")%>', {core_ver: v, release_branch: r, smart_enable: s}, function(x, status) {
-			if (x && x.status == 200) {
-				XHR.get('<%=luci.dispatcher.build_url("admin", "services", "openclash", "update_ma")%>', status.oplv, function(x, status) {
-					if ( x && x.status == 200 ) {
-						var oplv = status.oplv.substring(status.oplv.indexOf("v") + 1);
-						if ( oplv != "" && oplv != "loading..." ) {
-							if (status.pkg_type == "apk") {
-								url2='https://raw.githubusercontent.com/vernesong/OpenClash/package/'+r+'/luci-app-openclash-'+oplv+'.apk';
-							}
-							else {
-								url2='https://raw.githubusercontent.com/vernesong/OpenClash/package/'+r+'/luci-app-openclash_'+oplv+'_all.ipk';
-							}
-							window.location.href=url2;
-						}
-						else {
-							alert('<%:Failed to get the latest version. Please try again later!%>')
-						}
-					}
-				});
-			}
-        });
-        return false; 
     }
 
     function remove_all_core(btn)
