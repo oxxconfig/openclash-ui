@@ -46,9 +46,6 @@ o.cfgvalue = function(self, section)
 end
 
 local dir, fd, clash
-local conf = fs.uci_get_config("config", "config_path")
-if not conf then conf = "/etc/openclash/config/config.yaml" end
-local edit_fd
 dir = "/etc/openclash/config/"
 proxy_pro_dir="/etc/openclash/proxy_provider/"
 rule_pro_dir="/etc/openclash/rule_provider/"
@@ -57,20 +54,6 @@ backup_dir="/tmp/"
 
 HTTP.setfilehandler(
 	function(meta, chunk, eof)
-		if meta and meta.name == "oc_editor_content" then
-			if not edit_fd and chunk then
-				edit_fd = nixio.open(conf, "w")
-			end
-			if edit_fd and chunk then
-				edit_fd:write(chunk)
-			end
-			if eof and edit_fd then
-				edit_fd:close()
-				edit_fd = nil
-			end
-			return
-		end
-
 		local fp = HTTP.formvalue("file_type")
 		if not fd then
 			if not meta then return end
@@ -200,6 +183,7 @@ st.template="openclash/cfg_check"
 sb.template="openclash/sub_info_show"
 
 btnis=tb:option(Button,"switch",translate("SwiTch"))
+btnis.template="openclash/other_button"
 btnis.render=function(o,t,a)
 	if not e[t] then return false end
 	if fs.IsYamlExt(e[t].name) then
