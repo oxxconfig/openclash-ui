@@ -5,6 +5,10 @@ TAG="v0.47.096"
 TARGET_VER="0.47.096"
 API_URL="https://api.github.com/repos/vernesong/OpenClash/releases/tags/${TAG}"
 META_FILE="/tmp/openclash_${TAG}_release.json"
+
+UI_REPO_URL="https://raw.githubusercontent.com/oxxconfig/openclash-ui/main"
+LUCI_DIR="/usr/lib/lua/luci"
+
 MODE="${1:-auto}"
 OPT2="${2:-}"
 FORCE_DOWNGRADE="${FORCE_DOWNGRADE:-0}"
@@ -28,7 +32,7 @@ die() {
 }
 
 cleanup_tmp() {
-    rm -f "$META_FILE" "/tmp/openclash_${TAG}.ipk" "/tmp/openclash_${TAG}.apk"
+    rm -f "$META_FILE" "/tmp/openclash_${TAG}.ipk" "/tmp/openclash_${TAG}.apk" /tmp/*.$$.tmp
 }
 
 detect_pkg_mgr() {
@@ -183,10 +187,73 @@ download_and_install() {
         warn "实际版本仍为 ${after_ver}，未切换到 ${TARGET_VER}"
         return 1
     fi
+}
+
+sync_one_ui_file() {
+    base_url="$1"
+    rel_path="$2"
+    is_optional="$3"
+    target_file="$LUCI_DIR/$rel_path"
+    tmp_file="/tmp/$(basename "$rel_path").$$.tmp"
+
+    if curl -fsSL "$base_url/$rel_path" -o "$tmp_file" && [ -s "$tmp_file" ]; then
+        mkdir -p "$(dirname "$target_file")"
+
+        if [ -f "$target_file" ] && [ ! -f "$target_file.orig" ]; then
+            cp "$target_file" "$target_file.orig"
+            log "[备份] 已保存原文件: $rel_path.orig"
+        fi
+
+        mv "$tmp_file" "$target_file"
+        log "[成功] 已更新 $rel_path"
+    else
+        rm -f "$tmp_file"
+        if [ "$is_optional" = "1" ]; then
+            warn "[跳过] 当前版本未包含可选文件 $rel_path，已跳过"
+        else
+            warn "[失败] 下载 $rel_path 失败，已跳过"
+        fi
+    fi
+}
+
+sync_ui_files() {
+    pkg_mgr="$1"
+    installed_ver="$(get_installed_ver "$pkg_mgr")"
+    ui_ver="${UI_VER:-${installed_ver:-$TARGET_VER}}"
+    base_url="$UI_REPO_URL/$ui_ver"
+
+    probe_code="$(curl -s -o /dev/null -w "%{http_code}" "$base_url/view/openclash/status.htm")"
+    if [ "$probe_code" != "200" ]; then
+        warn "UI 仓库中尚未适配版本 ${ui_ver} (HTTP ${probe_code})，跳过精简文件同步"
+        return 0
+    fi
+
+    log "识别 UI 适配版本: ${ui_ver}，开始同步精简文件（6个必选 + 1个可选）..."
+
+    REQUIRED_FILES="
+model/cbi/openclash/client.lua
+model/cbi/openclash/config.lua
+view/openclash/developer.htm
+view/openclash/status.htm
+view/openclash/update.htm
+view/openclash/upload.htm
+"
+
+    OPTIONAL_FILES="
+controller/openclash.lua
+"
+
+    for rel_path in $REQUIRED_FILES; do
+        sync_one_ui_file "$base_url" "$rel_path" "0"
+    done
+
+    for rel_path in $OPTIONAL_FILES; do
+        sync_one_ui_file "$base_url" "$rel_path" "1"
+    done
 
     log "清理 LuCI 缓存..."
     rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
-    log "OpenClash ${TAG} 安装完成"
+    log "全部完成！请在浏览器中按 Ctrl + F5 强制刷新页面。"
 }
 
 trap cleanup_tmp EXIT INT TERM
@@ -226,3 +293,4 @@ fi
 
 install_deps "$PKG_MGR" "$FW_MODE"
 download_and_install "$PKG_MGR" "$EXT"
+sync_ui_files "$PKG_MGR"
