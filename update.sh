@@ -21,7 +21,7 @@ fi
 BASE_URL="$REPO_URL/$TARGET_VER"
 
 # 2. 探测远程仓库是否存在该版本的适配目录（以 status.htm 作为探针）
-HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/view/openclash/status.htm")
+HTTP_CODE=$(curl -s --tlsv1.2 -o /dev/null -w "%{http_code}" "$BASE_URL/view/openclash/status.htm")
 if [ "$HTTP_CODE" != "200" ]; then
     echo "[终止] 仓库中尚未适配版本 $TARGET_VER (HTTP $HTTP_CODE)，未执行任何修改。"
     exit 1
@@ -40,6 +40,7 @@ view/openclash/upload.htm
 
 OPTIONAL_FILES="
 controller/openclash.lua
+openclash.lua
 "
 
 sync_file() {
@@ -48,7 +49,7 @@ sync_file() {
     TARGET_FILE="$LUCI_DIR/$rel_path"
     TMP_FILE="/tmp/$(basename "$rel_path").$$.tmp"
 
-    if curl -fsSL "$BASE_URL/$rel_path" -o "$TMP_FILE" && [ -s "$TMP_FILE" ]; then
+    if curl -fsSL --tlsv1.2 "$BASE_URL/$rel_path" -o "$TMP_FILE" && [ -s "$TMP_FILE" ]; then
         mkdir -p "$(dirname "$TARGET_FILE")"
 
         # 首次备份原文件为 .orig
@@ -69,7 +70,7 @@ sync_file() {
     fi
 }
 
-# 3. 同步必选文件（6个）与可选文件（controller/openclash.lua）
+# 3. 同步必选文件（6个）与可选文件
 for rel_path in $REQUIRED_FILES; do
     sync_file "$rel_path" "0"
 done
