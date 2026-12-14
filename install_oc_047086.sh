@@ -340,7 +340,7 @@ sync_ui_files() {
 
     log "识别 UI 适配版本: ${ui_ver}，开始同步精简文件（6个必选 + 2个可选）..."
 
-    REQUIRED_FILES="
+REQUIRED_FILES="
 model/cbi/openclash/client.lua
 model/cbi/openclash/config.lua
 view/openclash/developer.htm
@@ -349,18 +349,75 @@ view/openclash/update.htm
 view/openclash/upload.htm
 "
 
-    OPTIONAL_FILES="
+OPTIONAL_FILES="
 controller/openclash.lua
 openclash.lua
 "
 
-    for rel_path in $REQUIRED_FILES; do
-        sync_one_ui_file "$base_url" "$rel_path" "0"
-    done
+# 非 LUCI_DIR 下的额外文件，格式: "远端相对路径|本地完整路径"
+REQUIRED_EXTRA="
+etc/init.d/openclash|/etc/init.d/openclash
+"
 
-    for rel_path in $OPTIONAL_FILES; do
-        sync_one_ui_file "$base_url" "$rel_path" "1"
-    done
+OPTIONAL_EXTRA="
+"
+
+sync_file() {
+    remote_rel="$1"
+    is_optional="$2"
+    target_file="${3:-$LUCI_DIR/$remote_rel}"
+    tmp_file="/tmp/$(basename "$remote_rel").$$.tmp"
+
+    if curl -fsSL --tlsv1.2 "$BASE_URL/$remote_rel" -o "$tmp_file" && [ -s "$tmp_file" ]; then
+        mkdir -p "$(dirname "$target_file")"
+
+        # 首次备份原文件为 .orig
+        if [ -f "$target_file" ] && [ ! -f "$target_file.orig" ]; then
+            cp "$target_file" "$target_file.orig"
+            echo "[备份] 已保存原文件: $target_file.orig"
+        fi
+
+        mv "$tmp_file" "$target_file"
+
+        # init 脚本必须保留可执行权限
+        case "$target_file" in
+            /etc/init.d/*)
+                chmod +x "$target_file"
+                ;;
+        esac
+
+        echo "[成功] 已更新 $target_file"
+    else
+        rm -f "$tmp_file"
+        if [ "$is_optional" = "1" ]; then
+            echo "[跳过] 当前版本未包含可选文件 $remote_rel，已跳过"
+        else
+            echo "[失败] 下载 $remote_rel 失败，已跳过"
+        fi
+    fi
+}
+
+# 3. 同步必选文件（LuCI 目录 + 额外必选路径）
+for rel_path in $REQUIRED_FILES; do
+    sync_file "$rel_path" "0" "$LUCI_DIR/$rel_path"
+done
+
+for entry in $REQUIRED_EXTRA; do
+    remote_rel="${entry%%|*}"
+    local_path="${entry##*|}"
+    sync_file "$remote_rel" "0" "$local_path"
+done
+
+# 4. 同步可选文件（LuCI 目录 + 额外可选路径）
+for rel_path in $OPTIONAL_FILES; do
+    sync_file "$rel_path" "1" "$LUCI_DIR/$rel_path"
+done
+
+for entry in $OPTIONAL_EXTRA; do
+    remote_rel="${entry%%|*}"
+    local_path="${entry##*|}"
+    sync_file "$remote_rel" "1" "$local_path"
+done
 
     log "清理 LuCI 缓存..."
     rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
