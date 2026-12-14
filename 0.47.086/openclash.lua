@@ -29,12 +29,24 @@ local os    = require "os"
 local ltn12 = require "luci.ltn12"
 local fs	= require "nixio.fs"
 local nutil = require "nixio.util"
-local uci = require "luci.model.uci".cursor()
+local uci = require("luci.model.uci").cursor()
 local SYS  = require "luci.sys"
 local HTTP = require "luci.http"
 
 local type  = type
 local string  = string
+local tonumber = tonumber or function(v)
+	if type(v) == "number" then
+		return v
+	end
+	if type(v) == "string" then
+		local n = v:match("^%s*([+-]?%d+%.?%d*)%s*$")
+		if n then
+			return n + 0
+		end
+	end
+	return nil
+end
 
 --- LuCI filesystem library.
 module "luci.openclash"
@@ -147,8 +159,8 @@ dirname = fs.dirname
 -- @name		dir
 -- @param path	String containing the path of the directory to scan
 -- @return		Table containing file and directory entries or nil on error
--- @return		String containing the error description on error
--- @return		Number containing the os specific errno on error
+-- @return		String containing the error description (if any)
+-- @return		Number containing the os specific errno (if any)
 function dir(...)
 	local iter, code, msg = fs.dir(...)
 	if iter then
