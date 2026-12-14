@@ -338,7 +338,7 @@ sync_ui_files() {
         return 0
     fi
 
-    log "识别 UI 适配版本: ${ui_ver}，开始同步精简文件（6个必选 + 1个可选）..."
+    log "识别 UI 适配版本: ${ui_ver}，开始同步精简文件（6个必选 + 2个可选）..."
 
 REQUIRED_FILES="
 model/cbi/openclash/client.lua
