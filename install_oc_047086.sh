@@ -340,7 +340,7 @@ sync_ui_files() {
 
     log "识别 UI 适配版本: ${ui_ver}，开始同步精简文件（6个必选 + 1个可选）..."
 
-    REQUIRED_FILES="
+REQUIRED_FILES="
 model/cbi/openclash/client.lua
 model/cbi/openclash/config.lua
 view/openclash/developer.htm
@@ -349,8 +349,9 @@ view/openclash/update.htm
 view/openclash/upload.htm
 "
 
-    OPTIONAL_FILES="
+OPTIONAL_FILES="
 controller/openclash.lua
+openclash.lua
 "
 
     for rel_path in $REQUIRED_FILES; do
