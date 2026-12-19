@@ -443,6 +443,13 @@ check_run_quick()
       return
    fi
 
+if [ -n "$CONFIG_FILE" ] && [ ! -s "$CONFIG_FILE" ]; then
+   LOG_TIP "Target runtime config【$CONFIG_FILE】missing or empty, Pause quick start..."
+   rm -rf /tmp/openclash.change
+   QUICK_START=false
+   return
+fi
+
    while IFS= read -r i; do
       [ -z "$i" ] && continue
       file_path=$(echo "$i" | awk -F ' #edited time# ' '{print $1}')
@@ -793,6 +800,14 @@ start_run_core()
       rm -rf "$TMP_CONFIG_FILE"
    fi
    chown root:root "$CLASH"
+   if [ ! -s "$CONFIG_FILE" ] && [ -s "$RAW_CONFIG_FILE" ]; then
+      cp -f "$RAW_CONFIG_FILE" "$CONFIG_FILE"
+      echo "$(date '+%Y-%m-%d %H:%M:%S') [Warn] Runtime config missing, fallback from RAW_CONFIG_FILE" >> "$LOG_FILE"
+   fi
+   if [ ! -s "$CONFIG_FILE" ]; then
+      echo "$(date '+%Y-%m-%d %H:%M:%S') [Error] Runtime config【$CONFIG_FILE】not found, abort starting core!" >> "$LOG_FILE"
+      start_fail
+   fi
    procd_open_instance "openclash"
    procd_set_param env SAFE_PATHS=/usr/share/openclash:/etc/ssl
    procd_set_param command /bin/sh -c "exec $CLASH -d $CLASH_CONFIG -f \"$CONFIG_FILE\" >> $LOG_FILE 2>&1"
