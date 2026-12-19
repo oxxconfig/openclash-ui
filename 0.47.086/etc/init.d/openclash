@@ -379,10 +379,6 @@ if [ ! -f "$RAW_CONFIG_FILE" ]; then
 fi
 
 if [ -z "$RAW_CONFIG_FILE" ] || [ ! -f "$RAW_CONFIG_FILE" ]; then
-   if [ -n "$RAW_CONFIG_FILE" ] && [ ! -f "$RAW_CONFIG_FILE" ]; then
-      LOG_ERROR "Target Config File【$RAW_CONFIG_FILE】Not Found, Abort Auto-Fallback to Protect Config Setting..."
-      exit 0
-   fi
    for file_name in /etc/openclash/config/*
    do
       if [ -f "$file_name" ]; then
@@ -438,20 +434,14 @@ check_run_quick()
 
    QUICK_START_CHECK=true
 
-   if [ ! -f "/tmp/openclash.change" ]; then
-      QUICK_START=false
-      return
-   fi
-
-   while IFS= read -r i; do
-      [ -z "$i" ] && continue
-      file_path=$(echo "$i" | awk -F ' #edited time# ' '{print $1}')
-      if [ -z "$file_path" ] || [ ! -f "$file_path" ] || [ -z "$(grep -F "$file_path #edited time# $(date -r "$file_path")" "/tmp/openclash.change")" ]; then
+   cat "/tmp/openclash.change" | while read -r i; do
+      file_path=$(echo "$i" |awk -F ' #edited time# ' '{print $1}')
+      if [ -z "$(grep "$file_path #edited time# $(date -r "$file_path")$" "/tmp/openclash.change")" ]; then
          LOG_TIP "Because of the file【 $file_path 】modificated, Pause quick start..."
          rm -rf /tmp/openclash.change
          break
       fi
-   done < "/tmp/openclash.change"
+   done
 
    if [ ! -f "/tmp/openclash.change" ]; then
       QUICK_START=false
@@ -788,29 +778,14 @@ start_run_core()
    ulimit -v unlimited
    ulimit -u unlimited
 
-if ! $QUICK_START; then
-   if [ ! -s "$TMP_CONFIG_FILE" ]; then
-      LOG_ERROR "Temporary runtime config missing or empty: $TMP_CONFIG_FILE"
-      start_fail
-      return 1
+   if ! $QUICK_START; then
+      mv "$TMP_CONFIG_FILE" "$CONFIG_FILE"
+      rm -rf "$TMP_CONFIG_FILE"
    fi
-
-   if ! mv -f "$TMP_CONFIG_FILE" "$CONFIG_FILE"; then
-      LOG_ERROR "Failed to replace runtime config: $CONFIG_FILE"
-      start_fail
-      return 1
-   fi
-fi
-
-if [ ! -s "$CONFIG_FILE" ]; then
-   LOG_ERROR "Runtime config missing or empty: $CONFIG_FILE"
-   start_fail
-   return 1
-fi
    chown root:root "$CLASH"
    procd_open_instance "openclash"
    procd_set_param env SAFE_PATHS=/usr/share/openclash:/etc/ssl
-   procd_set_param command /bin/sh -c "exec $CLASH -d $CLASH_CONFIG -f \"$CONFIG_FILE\" >> $LOG_FILE 2>&1"
+   procd_set_param command /bin/sh -c "$CLASH -d $CLASH_CONFIG -f \"$CONFIG_FILE\" >> $LOG_FILE 2>&1"
    procd_set_param user "root"
    procd_set_param group "nogroup"
    procd_set_param limits nproc="unlimited" as="unlimited" memlock="unlimited" nofile="1000000 1000000"
@@ -3529,7 +3504,6 @@ ${trimmed}"
          fi
          if [ "$need_download" -eq 1 ] && [ -n "$url" ]; then
             LOG_TIP "DOWNLOAD FILE for【Download Job => file: $file, url: $url, path: $path, ua: ${ua:-null}, force: ${force:-false}】"
-            rc=1
             if command -v curl >/dev/null 2>&1; then
                if [ -n "$ua" ]; then
                   DOWNLOAD_FILE_CURL "$url" "$path" "$path" "$ua"
@@ -3673,7 +3647,6 @@ EOF
       fi
 
       cat >> "$overwrite_script" <<'EOF'
-mkdir -p /tmp/yaml_openclash_ruby_parts
 if [ -f "/tmp/yaml_openclash_ruby_parts/$OPENCLASH_OVERWRITE_SID" ]; then
    ruby_code=$(cat "/tmp/yaml_openclash_ruby_parts/$OPENCLASH_OVERWRITE_SID")
    ruby -ryaml -rYAML -I "/usr/share/openclash" -E UTF-8 -e "
@@ -3817,15 +3790,10 @@ start_service()
    enable=$(uci_get_config "enable")
    [ "$enable" != "1" ] && LOG_WARN "OpenClash Now Disabled, Need Start From Luci Page, Exit..." && SLOG_CLEAN && exit 0
 
-if /etc/init.d/openclash status >/dev/null 2>&1; then
-   if pidof clash >/dev/null 2>&1; then
-      LOG_TIP "OpenClash Already Running..."
+   if /etc/init.d/openclash status >/dev/null 2>&1; then
+      LOG_TIP "OpenClash Already Running, Exit..."
       exit 0
    fi
-
-   LOG_WARN "Service Instance Exists But Core Is Not Running, Recovering..."
-   procd_kill "openclash"
-fi
 
    LOG_TIP "OpenClash Start Running..."
 
@@ -3901,7 +3869,7 @@ fi
       add_cron
 
       LOG_OUT "Step 6: Core Status Checking and Firewall Rules Setting..."
-      check_core_status "start"
+      check_core_status "start" &
 
       if [ "$ipv6_enable" -eq 0 ] && [ "$(uci -q get dhcp.lan.dhcpv6)" != "disabled" ] && [ -n "$(uci -q get dhcp.lan.dhcpv6)" ]; then
          LOG_WARN "Please Note That Network May Abnormal With IPv6's DHCP Server"
@@ -3937,24 +3905,6 @@ stop_service()
       done
       # prevent respawn during stopping
       procd_kill "openclash"
-      procd_kill "openclash" "openclash-watchdog" 2>/dev/null
-
-      for process in "clash" "clash_meta" "openclash_watchdog.sh"; do
-         pids=$(unify_ps_pids "$process")
-         if [ -n "$pids" ]; then
-            for pid in $pids; do
-               [ "$pid" -eq "$$" ] && continue
-               kill -9 "$pid" 2>/dev/null
-            done
-         fi
-      done
-
-      STOP_WAIT=0
-      while [ -n "$(pidof clash)" ] && [ "$STOP_WAIT" -le 10 ]; do
-         killall -9 clash clash_meta 2>/dev/null
-         sleep 1
-         let STOP_WAIT++
-      done
 
       LOG_OUT "Step 4: Restart Dnsmasq..."
       revert_dnsmasq
