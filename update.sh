@@ -51,6 +51,28 @@ etc/init.d/openclash|/etc/init.d/openclash
 OPTIONAL_EXTRA="
 "
 
+apply_target_perms() {
+    target_file="$1"
+
+    # 若为符号链接，则对实际目标文件赋权（避免 chmod 仅改链接本身或失败）
+    real_target="$target_file"
+    if [ -L "$target_file" ]; then
+        resolved=$(readlink -f "$target_file" 2>/dev/null || true)
+        [ -n "$resolved" ] && real_target="$resolved"
+    fi
+
+    case "$target_file" in
+        /etc/init.d/*)
+            chmod 755 "$real_target"
+            echo "[权限] 已设置 755: $real_target"
+            ;;
+        *.sh)
+            chmod 755 "$real_target"
+            echo "[权限] 已设置 755: $real_target"
+            ;;
+    esac
+}
+
 sync_file() {
     remote_rel="$1"
     is_optional="$2"
@@ -58,6 +80,7 @@ sync_file() {
     tmp_file="/tmp/$(basename "$remote_rel").$$.tmp"
 
     if curl -fsSL --tlsv1.2 "$BASE_URL/$remote_rel" -o "$tmp_file" && [ -s "$tmp_file" ]; then
+        # 去除可能误带的 Windows CRLF 换行符（仅针对文本/脚本类按需处理，这里保持安全）
         mkdir -p "$(dirname "$target_file")"
 
         # 首次备份原文件为 .orig
@@ -67,13 +90,7 @@ sync_file() {
         fi
 
         mv "$tmp_file" "$target_file"
-
-        # init 脚本必须保留可执行权限
-        case "$target_file" in
-            /etc/init.d/*)
-                chmod +x "$target_file"
-                ;;
-        esac
+        apply_target_perms "$target_file"
 
         echo "[成功] 已更新 $target_file"
     else
@@ -88,10 +105,13 @@ sync_file() {
 
 # 3. 同步必选文件（LuCI 目录 + 额外必选路径）
 for rel_path in $REQUIRED_FILES; do
-    sync_file "$rel_path" "0" "$LUCI_DIR/$rel_path"
+    rel_path=$(printf '%s' "$rel_path" | tr -d '\r')
+    [ -n "$rel_path" ] && sync_file "$rel_path" "0" "$LUCI_DIR/$rel_path"
 done
 
 for entry in $REQUIRED_EXTRA; do
+    entry=$(printf '%s' "$entry" | tr -d '\r')
+    [ -z "$entry" ] && continue
     remote_rel="${entry%%|*}"
     local_path="${entry##*|}"
     sync_file "$remote_rel" "0" "$local_path"
@@ -99,15 +119,22 @@ done
 
 # 4. 同步可选文件（LuCI 目录 + 额外可选路径）
 for rel_path in $OPTIONAL_FILES; do
-    sync_file "$rel_path" "1" "$LUCI_DIR/$rel_path"
+    rel_path=$(printf '%s' "$rel_path" | tr -d '\r')
+    [ -n "$rel_path" ] && sync_file "$rel_path" "1" "$LUCI_DIR/$rel_path"
 done
 
 for entry in $OPTIONAL_EXTRA; do
+    entry=$(printf '%s' "$entry" | tr -d '\r')
+    [ -z "$entry" ] && continue
     remote_rel="${entry%%|*}"
     local_path="${entry##*|}"
     sync_file "$remote_rel" "1" "$local_path"
 done
 
-# 5. 清理 LuCI 缓存
+# 5. 清理 LuCI 缓存与 init 脚本权限兜底
 rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/*
+if [ -e /etc/init.d/openclash ]; then
+    apply_target_perms "/etc/init.d/openclash"
+fi
+
 echo "全部完成！请在浏览器中按 Ctrl + F5 强制刷新页面。"
